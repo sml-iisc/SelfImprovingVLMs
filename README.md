@@ -90,6 +90,22 @@ in-training evaluation. Expect variation of a few points across seeds; the lengt
 | `hn_nn` | 30.2 | 0.107 | 0.996 | 0.964 | 19.9 |
 | `hn_logp` | 38.0 | 0.110 | 0.995 | 0.962 | 25.2 |
 
+## Qualitative examples
+
+Greedy descriptions of the base model and of two trained speakers (step 200, seed 0) for COCO val2017 images. The first three
+images are the first three of a seeded random draw (`random.Random(0)`) from the 500 evaluation images, not hand-picked. The last
+row is a failure case, chosen because the `grpo_stdnorm` speaker hallucinates an object that the base model does not.
+Trained speakers tend to name more attributes and relations (and are longer: see the results table), and when they
+drift further from the base model they also hallucinate more. Images are loaded from the COCO site and are not redistributed
+here (see the COCO terms of use).
+
+| image | base model | `reinforce_base` | `grpo_stdnorm` |
+|---|---|---|---|
+| <img src="http://images.cocodataset.org/val2017/000000193674.jpg" width="200"><br>val2017 #193674 | A person in a wetsuit is standing in the ocean holding a surfboard, with the ocean waves crashing around them. | A person in a wetsuit is standing in the shallow water near the ocean, holding a white surfboard and looking at the ocean. | A person in a black wetsuit is standing on a white surfboard in shallow ocean water, bending over to adjust it, with waves crashing in the background. |
+| <img src="http://images.cocodataset.org/val2017/000000042070.jpg" width="200"><br>val2017 #42070 | A large blue and white bus with the word "CROSSTOWN" on the front is driving down a street. | A large blue and white bus with the number 51 on the front is driving down a street in Crosstown, with a building in the background. | A large blue and white Crosstown bus with a 18W11 license tag is driving down a street with a brick building and a pole in the background. |
+| <img src="http://images.cocodataset.org/val2017/000000542776.jpg" width="200"><br>val2017 #542776 | A small bird perched on top of a book, with a person's hand holding it, is the main focus of this image. | A small bird perched on top of an open book, with a person's hand holding it, is the main subject of this image. | A small dark-colored bird perched on top of an open book is perched on a person's hand, surrounded by a wooden bench and red brick wall in the background. *(CHAIR flags: bench)* |
+| <img src="http://images.cocodataset.org/val2017/000000289415.jpg" width="200"><br>val2017 #289415 | A chef is preparing a pizza in a kitchen, surrounded by several pizzas on metal trays, with a person in the background. | A chef in a white uniform is preparing pizzas on a countertop, surrounded by several pizzas on white plates, with a person in the background holding a knife. *(CHAIR flags: knife)* | A line of freshly baked pizzas on metal trays are lined on a countertop featuring a person in white chef's attire behind a stand holding a knife. Several slices are missing from the front plates. *(CHAIR flags: knife)* |
+
 ## Evaluation and analysis
 
 ```bash
