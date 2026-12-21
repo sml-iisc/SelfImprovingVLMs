@@ -1,6 +1,7 @@
 """CHAIR object-hallucination metric (Rohrbach et al., EMNLP 2018, "Object Hallucination in
 Image Captioning"). Re-implementation of the logic in github.com/LisaAnne/Hallucination
-(utils/chair.py); the synonym list data/chair_synonyms.txt is the one published with that work.
+(utils/chair.py). The synonym list published with that work is not redistributed here: it is downloaded
+once, from a pinned upstream commit, into the cache directory (env SIVLM_CACHE, default ~/.cache/sivlm).
 
 Differences from the original: regex tokenisation + a small rule-based singulariser instead
 of nltk + pattern.en. Ground-truth objects per image = COCO instance labels plus objects
@@ -14,9 +15,39 @@ coverage = mentioned GT objects / GT objects (instance labels only); an informat
 import json
 import os
 import re
+import urllib.request
 from collections import defaultdict
 
-SYNONYMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "chair_synonyms.txt")
+SYNONYMS_COMMIT = "6e4d33c4bedf6dfcd24c61bf527f40714717be47"
+SYNONYMS_URL = f"https://raw.githubusercontent.com/LisaAnne/Hallucination/{SYNONYMS_COMMIT}/data/synonyms.txt"
+SYNONYMS_NAME = "chair_synonyms.txt"
+
+
+def cache_dir():
+    return os.environ.get("SIVLM_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "sivlm")
+
+
+def synonyms_path():
+    """Local path of the CHAIR synonym list, downloading it from the upstream repository on first use."""
+    path = os.path.join(cache_dir(), SYNONYMS_NAME)
+    if os.path.exists(path):
+        return path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with urllib.request.urlopen(SYNONYMS_URL, timeout=30) as resp:
+            data = resp.read()
+    except OSError as err:
+        raise RuntimeError(
+            f"Could not download the CHAIR synonym list ({err}).\n"
+            f"Download it manually and save it as {path}:\n  curl -L {SYNONYMS_URL} -o {path}"
+        ) from err
+    tmp = path + ".part"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+    return path
+
+
 DOUBLE = [
     "motor bike",
     "motor cycle",
@@ -72,7 +103,7 @@ IRREG = {
 
 class CHAIR:
     def __init__(self, coco_dir, split="val2017"):
-        syn = [[w.strip() for w in line.split(",") if w.strip()] for line in open(SYNONYMS)]
+        syn = [[w.strip() for w in line.split(",") if w.strip()] for line in open(synonyms_path())]
         self.inv = {w: s[0] for s in syn for w in s}
         self.double = {d: d for d in DOUBLE}
         for a in ANIMALS:

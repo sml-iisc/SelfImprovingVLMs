@@ -25,6 +25,10 @@ def mini_coco(tmp_path, monkeypatch):
             json.dump({"images": images, "annotations": inst, "categories": cats}, fh)
         with open(root / "annotations" / f"captions_{split}.json", "w") as fh:
             json.dump({"images": images, "annotations": caps}, fh)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "chair_synonyms.txt").write_text("person, people, man, woman\ndog, puppy\ncar, taxi\n")
+    monkeypatch.setenv("SIVLM_CACHE", str(cache))
     monkeypatch.setenv("COCO_DIR", str(root))
     import sivlm.coco
 

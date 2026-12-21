@@ -99,21 +99,22 @@ clip statistics, ...; every `--eval_every` steps a held-out evaluation line with
 `mean_words`, ...), and LoRA adapters `runs/<name>/lora_step<N>`. Hardware: one 80 GB GPU fits one or two runs at the same time;
 a 200-step run takes about 50–70 minutes on an A100 (about 15–20 s per step, including the periodic evaluation).
 
-Indicative step-200 values of the seed-0 runs (held-out evaluation inside training: SigLIP2 retrieval accuracy among 32
-images, mean description length in words, and `kl_seq` = sampled KL(π‖base) per description in nats; single seed, expect
-variation of a few points across seeds):
+Step-200 results, single seed (seed 0), 500 COCO val2017 images, greedy decoding, full-length descriptions. `CHAIR-i`:
+hallucinated share of object mentions (lower is better). `acc@B`: SigLIP2 retrieval accuracy of the description among `B`
+random images of the 500 (mean of 5 draws). `kl_seq`: sampled KL(π‖base) per description in nats, from the final
+in-training evaluation. Expect variation of a few points across seeds; the length-matched numbers (`sivlm-matched-chair`,
+`sivlm-matched-siglip`) are the fairer comparison, since the arms differ in description length.
 
-| config | SigLIP2 acc@32 | words | kl_seq |
-|---|---|---|---|
-| `reinforce_base` | 0.930 | 24.6 | 3.5 |
-| `reinforce_lowkl` | 0.981 | 28.7 | 17.4 |
-| `grpo_stdnorm` | 0.977 | 29.1 | 29.9 |
-| `grpo_nostd` | 0.914 | 25.3 | 3.8 |
-| `grpo_pair_baseline` | 0.848 | 17.5 | 6.9 |
-| `hn_nn` | 0.973 | 30.6 | 19.9 |
-| `hn_logp` | 0.969 | 36.7 | 25.2 |
-
-The base model scores 0.871 on the same held-out set.
+| config | words | CHAIR-i | acc@32 | acc@500 | kl_seq |
+|---|---|---|---|---|---|
+| base model | 19.3 | 0.069 | 0.981 | 0.870 | 0 |
+| `reinforce_base` | 24.3 | 0.077 | 0.991 | 0.938 | 3.5 |
+| `reinforce_lowkl` | 28.1 | 0.092 | 0.996 | 0.972 | 17.4 |
+| `grpo_stdnorm` | 29.4 | 0.101 | 0.995 | 0.970 | 29.9 |
+| `grpo_nostd` | 24.6 | 0.074 | 0.995 | 0.952 | 3.8 |
+| `grpo_pair_baseline` | 17.5 | 0.055 | 0.981 | 0.862 | 6.9 |
+| `hn_nn` | 30.2 | 0.107 | 0.996 | 0.964 | 19.9 |
+| `hn_logp` | 38.0 | 0.110 | 0.995 | 0.962 | 25.2 |
 
 ## Evaluation and analysis
 
@@ -133,8 +134,18 @@ python -m sivlm.quintiles  --chair chair_all.json --diff difficulty.json --out q
 ```
 
 The metrics are the retrieval accuracy of an independent SigLIP2 listener, CIDEr, and CHAIR (Rohrbach et al., EMNLP 2018),
-re-implemented in `sivlm/chair.py` (rule-based singularisation instead of `nltk`/`pattern`; the synonym list is the one
-published with CHAIR). Evaluation tools write plain JSON/CSV/Markdown/PNG files and need only `COCO_DIR`.
+re-implemented in `sivlm/chair.py` (rule-based singularisation instead of `nltk`/`pattern`; the synonym list published with
+CHAIR is downloaded on first use, see below). Evaluation tools write plain JSON/CSV/Markdown/PNG files and need only `COCO_DIR`.
+
+The CHAIR synonym list is the work of Rohrbach et al. (2018) and is not redistributed in this repository. On first use it is
+downloaded from a pinned commit of [LisaAnne/Hallucination](https://github.com/LisaAnne/Hallucination) (`data/synonyms.txt`)
+into `$SIVLM_CACHE` (default `~/.cache/sivlm`, file `chair_synonyms.txt`). If you are offline, fetch it manually:
+
+```bash
+mkdir -p ~/.cache/sivlm
+curl -L https://raw.githubusercontent.com/LisaAnne/Hallucination/6e4d33c4bedf6dfcd24c61bf527f40714717be47/data/synonyms.txt \
+  -o ~/.cache/sivlm/chair_synonyms.txt
+```
 
 ## Repository layout
 

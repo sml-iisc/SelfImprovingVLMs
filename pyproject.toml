@@ -41,9 +41,6 @@ sivlm-tables = "sivlm.tables:main"
 [tool.setuptools.packages.find]
 include = ["sivlm*"]
 
-[tool.setuptools.package-data]
-sivlm = ["data/*.txt"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["model: needs a GPU and the SmolVLM2 weights (set SIVLM_RUN_MODEL_TESTS=1)"]
