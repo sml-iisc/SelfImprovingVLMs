@@ -39,13 +39,13 @@ KL anchor that keeps it close to the frozen model.
 
 <p align="center"><img src="assets/method.png" width="100%" alt="Method: inputs from a shared category, the speaker samples K messages, the frozen listener scores them against the candidates, and the group-relative reward updates only the LoRA adapter."></p>
 
-1. **Inputs.** A batch of $B$ images is drawn from one coarse COCO category, so naming the category earns nothing.
-2. **Speak.** The speaker (base model + LoRA adapter) samples $K$ descriptions per image.
+1. **Inputs.** A batch of $`B`$ images is drawn from one coarse COCO category, so naming the category earns nothing.
+2. **Speak.** The speaker (base model + LoRA adapter) samples $`K`$ descriptions per image.
 3. **Listen.** The frozen listener scores every description against the candidate images,
-   $s_{ij}=\tfrac1\tau\log\pi_0(m\mid x_j)$. A two-stage normaliser scores the target and the top-$M$ candidates exactly and samples
-   the rest, which keeps the cost well below $B^2$.
-4. **Reward and update.** The reward is $r = P_0(i\mid m) - \lambda\,(|m|-T)_+$. Advantages are taken within each image's group,
-   and the update is REINFORCE or GRPO with a KL anchor $\beta\,\mathrm{KL}(\pi_\theta\Vert\pi_0)$. Gradients reach only the adapter.
+   $`s_{ij}=\frac{1}{\tau}\log\pi_0(m\mid x_j)`$. A two-stage normaliser scores the target and the top-$`M`$ candidates exactly and samples
+   the rest, which keeps the cost well below $`B^2`$.
+4. **Reward and update.** The reward is $`r = P_0(i\mid m) - \lambda\,(|m|-T)_+`$. Advantages are taken within each image's group,
+   and the update is REINFORCE or GRPO with a KL anchor $`\beta\,\mathrm{KL}(\pi_\theta\Vert\pi_0)`$. Gradients reach only the adapter.
 
 Reward kinds, advantage normalisation, candidate batching and the listener settings are all flags; see
 `python -m sivlm.train --help` and the YAML files in [`configs/`](configs).
