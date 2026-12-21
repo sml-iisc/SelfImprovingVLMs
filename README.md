@@ -8,39 +8,13 @@ KL anchor to the frozen model. No labels, reward model or external teacher are u
 only for evaluation. This repository contains the training code, the evaluation and analysis tools, and the exact
 configurations of the runs in the paper.
 
-## Method in one page
+## Method
 
-For an image $x$ the speaker $\pi_\theta(\cdot \mid x)$ (base weights $\theta_0$ plus a LoRA adapter) samples $K$
-descriptions $d_1,\dots,d_K$. The frozen listener scores each description against a candidate set
-$\mathcal{C} = \{x_1,\dots,x_B\}$ containing $x$:
-
-$$
-s(d, x_j) = \frac{\log p_{\theta_0}(d \mid x_j)}{|d|^{\alpha}\,\tau},\qquad
-r(x, d) = \frac{\exp s(d, x)}{\sum_{j} \exp s(d, x_j)} = P_{\text{listener}}(x \mid d),
-$$
-
-where $p_{\theta_0}(d \mid x_j)$ is the base model's likelihood of the description given image $x_j$ and the same
-prompt. The training objective is
-
-$$
-J(\theta) = \mathbb{E}_{x}\,\mathbb{E}_{d \sim \pi_\theta(\cdot\mid x)}\big[\, r(x,d) - \lambda \max(0, |d| - L)\,\big] \;-\; \beta\, \mathrm{KL}\big(\pi_\theta(\cdot\mid x)\,\|\,\pi_{\theta_0}(\cdot\mid x)\big),
-$$
-
-with an optional length penalty ($\lambda$, $L$). Within the group of $K$ descriptions of one image the advantage is
-$A_k = r_k - \frac1K\sum_{k'} r_{k'}$ (optionally divided by the group standard deviation, `--adv_std`).
-
-* **REINFORCE** (`--algo reinforce`): one on-policy gradient step per sampled batch, $-\sum_k A_k \log \pi_\theta(d_k \mid x)$ plus the KL term.
-* **GRPO** (`--algo grpo`): the same batch is used for `--ppo_epochs` passes over `--n_minibatch` minibatches with the
-  clipped token-ratio surrogate $\min(\rho_t A, \operatorname{clip}(\rho_t, 1\pm\epsilon) A)$, $\rho_t = \pi_\theta/\pi_{\text{old}}$.
-* **KL anchor**: the per-token k3 estimator in the loss (`--kl_mode k3`), or the sequence log-ratio subtracted from the
-  reward (`--kl_mode reward`).
-* **Reward variants**: `--reward_kind prob` (posterior, default) or `logprob` (log-posterior, optionally clamped from below
-  with `--logp_floor`); `--reward pair` is a baseline without negatives (own-image likelihood only).
-* **Candidate sets** (`--batching`): random images, images sharing a dominant COCO category (hard negatives), or `nn`: a seed
-  image plus its nearest neighbours in SigLIP2 image-embedding space within a fixed pool.
-* **Two-stage listener** (`--topm`, `--tail`, `--prefilter`): only the $M$ most similar distractors (by the VLM's own
-  prompt embeddings, or SigLIP) plus $R$ random tail distractors are scored exactly; tail terms are importance-weighted,
-  so the softmax normaliser stays unbiased. `--topm 0` scores every candidate.
+The speaker samples several descriptions per image. The frozen listener scores each description against a set of
+candidate images that contains the true one, and the reward is the listener's probability for the true image. Descriptions
+are reinforced relative to the other descriptions of the same image (`--algo reinforce` or `--algo grpo`), with a KL
+penalty that keeps the speaker close to the frozen model. Reward kinds, advantage normalisation, batching of candidate
+images and the two-stage listener are selected by flags; see `python -m sivlm.train --help` and the configs in `configs/`.
 
 ## Installation
 
@@ -74,7 +48,7 @@ for the CIDEr and CHAIR evaluation, never for training). The default is `COCO_DI
 
 ## Training
 
-One configuration per run type in `configs/` (200 steps, $B=32$, $K=5$, seed 0, LoRA rank 16, bf16):
+One configuration per run type in `configs/` (200 steps, B=32 images per batch, K=5 descriptions per image, seed 0, LoRA rank 16, bf16):
 
 | config | algorithm | reward / candidates | KL anchor |
 |---|---|---|---|
