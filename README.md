@@ -14,7 +14,7 @@ No labels · no reward model · no teacher model
 Parag Dutta · Ambedkar Dukkipati<br>
 Indian Institute of Science, Bengaluru
 
-[**Paper**](https://arxiv.org/abs/2507.08610) · [**Quick start**](#quick-start) · [**Results**](#results) · [**Citation**](#citation)
+[**Paper**](https://arxiv.org/abs/2507.08610) · [**Quick start**](#quick-start) · [**Examples**](#qualitative-examples) · [**Citation**](#citation)
 
 <img src="assets/teaser.png" width="100%" alt="The communication game: the speaker describes a target image, the frozen listener picks it out among distractors, and the listener's posterior is the reward.">
 
@@ -116,36 +116,12 @@ A run writes:
 
 </details>
 
-## Results
-
-The table shows step-200 results for seed 0 on 500 COCO val2017 images, with greedy decoding and full-length descriptions.
-Columns:
-- `CHAIR-i`: hallucinated share of object mentions (lower is better);
-- `acc@B`: SigLIP2 retrieval accuracy of the description among `B` random images of the 500 (mean of 5 draws);
-- `kl_seq`: sampled KL(π‖base) per description in nats, from the final in-training evaluation.
-
-| config | words | CHAIR-i ↓ | acc@32 ↑ | acc@500 ↑ | kl_seq |
-|---|---|---|---|---|---|
-| base model | 19.3 | 0.069 | 0.981 | 0.870 | 0 |
-| `reinforce_base` | 24.3 | 0.077 | 0.991 | 0.938 | 3.5 |
-| `reinforce_lowkl` | 28.1 | 0.092 | 0.996 | 0.972 | 17.4 |
-| `grpo_stdnorm` | 29.4 | 0.101 | 0.995 | 0.970 | 29.9 |
-| `grpo_nostd` | 24.6 | 0.074 | 0.995 | 0.952 | 3.8 |
-| `grpo_pair_baseline` | 17.5 | 0.055 | 0.981 | 0.862 | 6.9 |
-| `hn_nn` | 30.2 | 0.107 | 0.996 | 0.964 | 19.9 |
-| `hn_logp` | 38.0 | 0.110 | 0.995 | 0.962 | 25.2 |
-
-> [!IMPORTANT]
-> These are single-seed numbers, and they vary by a few points across seeds. The arms also differ in description length, so the
-> length-matched comparison (`sivlm-matched-chair`, `sivlm-matched-siglip`, below) is the fairer one. The likelihood-only
-> baseline (`grpo_pair_baseline`) does not improve on the base model: the gain comes from the contrast with distractor images.
-
-### Qualitative examples
+## Qualitative examples
 
 Greedy descriptions of the base model and of two trained speakers (step 200, seed 0) for COCO val2017 images. The first three
 images are the first three of a seeded random draw (`random.Random(0)`) from the 500 evaluation images, not hand-picked. The last
 image (bottom right) is a failure case, chosen because the `grpo_stdnorm` speaker hallucinates an object that the base model does not.
-Trained speakers tend to name more attributes and relations (and are longer: see the results table), and when they
+Trained speakers tend to name more attributes and relations (and are longer), and when they
 drift further from the base model they also hallucinate more. The images in this grid are loaded from the COCO site (see the COCO terms of use).
 
 <table>
