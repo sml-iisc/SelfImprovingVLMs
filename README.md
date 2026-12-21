@@ -44,7 +44,7 @@ KL anchor that keeps it close to the frozen model.
 3. **Listen.** The frozen listener scores every description against the candidate images,
    $`s_{ij}=\frac{1}{\tau}\log\pi_0(m\mid x_j)`$. A two-stage normaliser scores the target and the top-$`M`$ candidates exactly and samples
    the rest, which keeps the cost well below $`B^2`$.
-4. **Reward and update.** The reward is $`r = P_0(i\mid m) - \lambda\,(|m|-T)_+`$. Advantages are taken within each image's group,
+4. **Reward and update.** The reward is $`r = P_0(i\mid m) - \lambda\,(\lvert m\rvert-T)_+`$. Advantages are taken within each image's group,
    and the update is REINFORCE or GRPO with a KL anchor $`\beta\,\mathrm{KL}(\pi_\theta\Vert\pi_0)`$. Gradients reach only the adapter.
 
 Reward kinds, advantage normalisation, candidate batching and the listener settings are all flags; see
