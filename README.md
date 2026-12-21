@@ -1,38 +1,77 @@
-# Self-Improving Vision-Language Models
+<div align="center">
 
-A vision-language model (VLM) improves itself by playing both roles of a referential game with its own weights.
-As the **speaker** it describes an image; as the **listener** (the same model with the adapter switched off, i.e. frozen)
-it scores how well a description identifies the true image among distractor images. The speaker is rewarded by the
-listener's posterior of the true image (a contrastive, InfoNCE-style reward) and trained with REINFORCE or GRPO under a
-KL anchor to the frozen model. No labels, reward model or external teacher are used; an independent SigLIP2 model is used
-only for evaluation. This repository contains the training code, the evaluation and analysis tools, and the exact
-configurations of the runs in the paper.
+# Self-Improving VLMs with Communication Games
 
-## Method
+**A vision-language model gets better by describing images to a frozen copy of itself.**<br>
+No labels · no reward model · no teacher model
 
-The speaker samples several descriptions per image. The frozen listener scores each description against a set of
-candidate images that contains the true one, and the reward is the listener's probability for the true image. Descriptions
-are reinforced relative to the other descriptions of the same image (`--algo reinforce` or `--algo grpo`), with a KL
-penalty that keeps the speaker close to the frozen model. Reward kinds, advantage normalisation, batching of candidate
-images and the two-stage listener are selected by flags; see `python -m sivlm.train --help` and the configs in `configs/`.
+[![arXiv](https://img.shields.io/badge/arXiv-2507.08610-b31b1b.svg?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2507.08610)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0F5ECD.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-1E8A7A.svg?logo=python&logoColor=white)](environment.yml)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C.svg?logo=pytorch&logoColor=white)](https://pytorch.org)
+[![Model: SmolVLM2](https://img.shields.io/badge/%F0%9F%A4%97%20Model-SmolVLM2--500M-FFD21E.svg)](https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct)
 
-## Installation
+Parag Dutta · Ambedkar Dukkipati<br>
+Indian Institute of Science, Bengaluru
+
+[**Paper**](https://arxiv.org/abs/2507.08610) · [**Quick start**](#quick-start) · [**Results**](#results) · [**Citation**](#citation)
+
+<img src="assets/teaser.png" width="100%" alt="The communication game: the speaker describes a target image, the frozen listener picks it out among distractors, and the listener's posterior is the reward.">
+
+</div>
+
+## TL;DR
+
+One VLM plays both roles of a referential (Lewis) game. As the **speaker** it describes an image. As the **listener**, the same
+model with its adapter switched off (so frozen) scores how well the description singles out the true image among similar
+distractors. The listener's posterior on the true image is the reward. The speaker is trained with REINFORCE or GRPO, with a
+KL anchor that keeps it close to the frozen model.
+
+- **Self-contained signal.** The reward comes from the model's own frozen judgement. An independent SigLIP2 model is used
+  only for evaluation.
+- **Better descriptions.** On 500 held-out COCO images, SigLIP2 retrieval accuracy among all 500 images rises from **0.870**
+  for the base SmolVLM2-500M to **0.938–0.972** after 200 steps.
+- **No collusion.** Because the listener is frozen, the speaker cannot drift into a private code that only it understands.
+- **Drift is the dial.** Accuracy and hallucination (CHAIR) both follow the KL distance from the base model, whatever the
+  optimiser or reward shape. The KL anchor sets the trade-off.
+
+## How it works
+
+<p align="center"><img src="assets/method.png" width="100%" alt="Method: inputs from a shared category, the speaker samples K messages, the frozen listener scores them against the candidates, and the group-relative reward updates only the LoRA adapter."></p>
+
+1. **Inputs.** A batch of $B$ images is drawn from one coarse COCO category, so naming the category earns nothing.
+2. **Speak.** The speaker (base model + LoRA adapter) samples $K$ descriptions per image.
+3. **Listen.** The frozen listener scores every description against the candidate images,
+   $s_{ij}=\tfrac1\tau\log\pi_0(m\mid x_j)$. A two-stage normaliser scores the target and the top-$M$ candidates exactly and samples
+   the rest, which keeps the cost well below $B^2$.
+4. **Reward and update.** The reward is $r = P_0(i\mid m) - \lambda\,(|m|-T)_+$. Advantages are taken within each image's group,
+   and the update is REINFORCE or GRPO with a KL anchor $\beta\,\mathrm{KL}(\pi_\theta\Vert\pi_0)$. Gradients reach only the adapter.
+
+Reward kinds, advantage normalisation, candidate batching and the listener settings are all flags; see
+`python -m sivlm.train --help` and the YAML files in [`configs/`](configs).
+
+## Quick start
 
 ```bash
-conda env create -f environment.yml        # python 3.12, torch, transformers, peft, ...
-conda activate sivlm
-# or, in an existing environment:  pip install -e ".[dev]"
-pytest                                     # CPU tests; GPU/model tests are skipped unless SIVLM_RUN_MODEL_TESTS=1
+git clone https://github.com/sml-iisc/SelfImprovingVLMs && cd SelfImprovingVLMs
+conda env create -f environment.yml && conda activate sivlm      # or: pip install -e ".[dev]"
+pytest                                                            # CPU tests; set SIVLM_RUN_MODEL_TESTS=1 for GPU/model tests
+
+export COCO_DIR=/path/to/coco OUTPUT_DIR=runs
+bash scripts/run.sh configs/reinforce_base.yaml                   # train 200 steps, then evaluate base vs. final checkpoint
 ```
 
-Tested with Python 3.12, PyTorch 2.14, transformers 5.22, peft 0.22 on an NVIDIA A100 80 GB. Models are downloaded from the
-Hugging Face Hub on first use: speaker/listener `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`, evaluator
-`google/siglip2-so400m-patch16-256`.
+> [!NOTE]
+> Tested with Python 3.12, PyTorch 2.14, transformers 5.22 and peft 0.22 on an NVIDIA A100 80 GB. A 200-step run takes about
+> 50–70 minutes (15–20 s per step, including the periodic evaluation), and one 80 GB GPU fits one or two runs at the same time.
+> Models are downloaded from the Hugging Face Hub on first use: speaker/listener
+> [`HuggingFaceTB/SmolVLM2-500M-Video-Instruct`](https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct), evaluator
+> [`google/siglip2-so400m-patch16-256`](https://huggingface.co/google/siglip2-so400m-patch16-256).
 
-## Data
+### Data
 
-COCO 2017 images and annotations (https://cocodataset.org/#download). Point `COCO_DIR` at a directory with this layout
-(images may be unpacked folders or the original zip files):
+COCO 2017 images and annotations ([download](https://cocodataset.org/#download)). Point `COCO_DIR` at a directory with this
+layout (images may be unpacked folders or the original zip files):
 
 ```
 $COCO_DIR/
@@ -42,13 +81,13 @@ $COCO_DIR/
   val2017/   (or val2017.zip)
 ```
 
-Training samples images from `train2017`; all evaluation uses held-out `val2017` images (the reference captions are used only
-for the CIDEr and CHAIR evaluation, never for training). The default is `COCO_DIR=data/coco`. Outputs go to `OUTPUT_DIR`
-(default `runs`).
+Training samples images from `train2017`. All evaluation uses held-out `val2017` images. The reference captions are used only
+for the CIDEr and CHAIR evaluation, never for training. Defaults: `COCO_DIR=data/coco`, `OUTPUT_DIR=runs`.
 
 ## Training
 
-One configuration per run type in `configs/` (200 steps, B=32 images per batch, K=5 descriptions per image, seed 0, LoRA rank 16, bf16):
+There is one configuration per run type in [`configs/`](configs). All use 200 steps, B = 32 images per batch, K = 5 descriptions per image,
+seed 0, LoRA rank 16 and bf16.
 
 | config | algorithm | reward / candidates | KL anchor |
 |---|---|---|---|
@@ -61,25 +100,31 @@ One configuration per run type in `configs/` (200 steps, B=32 images per batch, 
 | `hn_logp.yaml` | REINFORCE | log-posterior reward clamped at −log 32 | k3, β = 0.0033 |
 
 ```bash
-export COCO_DIR=/path/to/coco OUTPUT_DIR=runs
-python -m sivlm.train --config configs/reinforce_base.yaml            # any flag can be overridden, e.g. --steps 50 --seed 1
-bash scripts/run.sh configs/grpo_stdnorm.yaml                         # train, then evaluate base vs. final checkpoint
-sbatch scripts/slurm_example.sbatch configs/hn_nn.yaml                # cluster template (fill in the #SBATCH placeholders)
-python -m sivlm.train --help                                          # all options
+python -m sivlm.train --config configs/reinforce_base.yaml     # any flag can be overridden, e.g. --steps 50 --seed 1
+bash scripts/run.sh configs/grpo_stdnorm.yaml                  # train, then evaluate base vs. final checkpoint
+sbatch scripts/slurm_example.sbatch configs/hn_nn.yaml         # cluster template (fill in the #SBATCH placeholders)
 ```
 
-A run writes `runs/<name>/config.json`, `runs/<name>/log.jsonl` (one JSON line per step with reward, `kl_seq`, listener accuracy,
-clip statistics, ...; every `--eval_every` steps a held-out evaluation line with `siglip_acc`, `siglip_logpost`, `cider`,
-`mean_words`, ...), and LoRA adapters `runs/<name>/lora_step<N>`. Hardware: one 80 GB GPU fits one or two runs at the same time;
-a 200-step run takes about 50–70 minutes on an A100 (about 15–20 s per step, including the periodic evaluation).
+<details>
+<summary><b>Run outputs</b></summary>
 
-Step-200 results, single seed (seed 0), 500 COCO val2017 images, greedy decoding, full-length descriptions. `CHAIR-i`:
-hallucinated share of object mentions (lower is better). `acc@B`: SigLIP2 retrieval accuracy of the description among `B`
-random images of the 500 (mean of 5 draws). `kl_seq`: sampled KL(π‖base) per description in nats, from the final
-in-training evaluation. Expect variation of a few points across seeds; the length-matched numbers (`sivlm-matched-chair`,
-`sivlm-matched-siglip`) are the fairer comparison, since the arms differ in description length.
+A run writes:
+- `runs/<name>/config.json`;
+- `runs/<name>/log.jsonl`, with one JSON line per step (reward, `kl_seq`, listener accuracy, clip statistics, ...). Every
+  `--eval_every` steps it also writes a held-out evaluation line (`siglip_acc`, `siglip_logpost`, `cider`, `mean_words`, ...);
+- the LoRA adapters `runs/<name>/lora_step<N>`.
 
-| config | words | CHAIR-i | acc@32 | acc@500 | kl_seq |
+</details>
+
+## Results
+
+The table shows step-200 results for seed 0 on 500 COCO val2017 images, with greedy decoding and full-length descriptions.
+Columns:
+- `CHAIR-i`: hallucinated share of object mentions (lower is better);
+- `acc@B`: SigLIP2 retrieval accuracy of the description among `B` random images of the 500 (mean of 5 draws);
+- `kl_seq`: sampled KL(π‖base) per description in nats, from the final in-training evaluation.
+
+| config | words | CHAIR-i ↓ | acc@32 ↑ | acc@500 ↑ | kl_seq |
 |---|---|---|---|---|---|
 | base model | 19.3 | 0.069 | 0.981 | 0.870 | 0 |
 | `reinforce_base` | 24.3 | 0.077 | 0.991 | 0.938 | 3.5 |
@@ -90,14 +135,18 @@ in-training evaluation. Expect variation of a few points across seeds; the lengt
 | `hn_nn` | 30.2 | 0.107 | 0.996 | 0.964 | 19.9 |
 | `hn_logp` | 38.0 | 0.110 | 0.995 | 0.962 | 25.2 |
 
-## Qualitative examples
+> [!IMPORTANT]
+> These are single-seed numbers, and they vary by a few points across seeds. The arms also differ in description length, so the
+> length-matched comparison (`sivlm-matched-chair`, `sivlm-matched-siglip`, below) is the fairer one. The likelihood-only
+> baseline (`grpo_pair_baseline`) does not improve on the base model: the gain comes from the contrast with distractor images.
+
+### Qualitative examples
 
 Greedy descriptions of the base model and of two trained speakers (step 200, seed 0) for COCO val2017 images. The first three
 images are the first three of a seeded random draw (`random.Random(0)`) from the 500 evaluation images, not hand-picked. The last
 image (bottom right) is a failure case, chosen because the `grpo_stdnorm` speaker hallucinates an object that the base model does not.
 Trained speakers tend to name more attributes and relations (and are longer: see the results table), and when they
-drift further from the base model they also hallucinate more. Images are loaded from the COCO site and are not redistributed
-here (see the COCO terms of use).
+drift further from the base model they also hallucinate more. The images in this grid are loaded from the COCO site (see the COCO terms of use).
 
 <table>
 <tr>
@@ -155,6 +204,9 @@ The metrics are the retrieval accuracy of an independent SigLIP2 listener, CIDEr
 re-implemented in `sivlm/chair.py` (rule-based singularisation instead of `nltk`/`pattern`; the synonym list published with
 CHAIR is downloaded on first use, see below). Evaluation tools write plain JSON/CSV/Markdown/PNG files and need only `COCO_DIR`.
 
+<details>
+<summary><b>CHAIR synonym list (downloaded on first use)</b></summary>
+
 The CHAIR synonym list is the work of Rohrbach et al. (2018) and is not redistributed in this repository. On first use it is
 downloaded from a pinned commit of [LisaAnne/Hallucination](https://github.com/LisaAnne/Hallucination) (`data/synonyms.txt`)
 into `$SIVLM_CACHE` (default `~/.cache/sivlm`, file `chair_synonyms.txt`). If you are offline, fetch it manually:
@@ -165,6 +217,8 @@ curl -L https://raw.githubusercontent.com/LisaAnne/Hallucination/6e4d33c4bedf6df
   -o ~/.cache/sivlm/chair_synonyms.txt
 ```
 
+</details>
+
 ## Repository layout
 
 ```
@@ -172,19 +226,24 @@ sivlm/       library and command-line tools (vlm, rewards, coco, siglip, metrics
 configs/     one YAML per run type of the paper
 scripts/     run.sh (train + evaluate), slurm_example.sbatch (template)
 tests/       pytest suite (CPU; model tests need a GPU)
+assets/      figures used in this README
 ```
 
 ## Citation
 
+If you find this work useful, please cite:
+
 ```bibtex
-@misc{sivlm2026,
-  title  = {Self-Improving Vision-Language Models},
-  author = {Anonymous},
-  year   = {2026},
-  note   = {Code: https://github.com/sml-iisc/SelfImprovingVLMs}
+@article{dutta2025selfimproving,
+  title   = {Self-Improving Foundation Models with Communication Games},
+  author  = {Dutta, Parag and Dukkipati, Ambedkar},
+  journal = {arXiv preprint arXiv:2507.08610},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2507.08610}
 }
 ```
 
 ## License
 
-MIT, see `LICENSE`. SmolVLM2 and SigLIP2 are used under their own (Apache-2.0) licences; COCO images are subject to the COCO terms of use.
+The code is released under the [MIT License](LICENSE). SmolVLM2 and SigLIP2 are used under their own Apache-2.0 licences. COCO
+images, including the thumbnails in `assets/teaser.png`, are subject to the [COCO terms of use](https://cocodataset.org/#termsofuse).
