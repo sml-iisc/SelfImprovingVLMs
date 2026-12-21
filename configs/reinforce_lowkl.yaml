@@ -1,0 +1,36 @@
+# REINFORCE, weak KL anchor (beta 0.0033): the run drifts further from the base model.
+name: reinforce_lowkl
+# Candidate sets of B=32 images, K=5 sampled descriptions per image, listener temperature tau=10 on the summed
+# log-likelihood (alpha=0), length penalty 0.01 per token beyond 30, LoRA rank 16, 200 steps on one 80 GB GPU.
+model: HuggingFaceTB/SmolVLM2-500M-Video-Instruct
+siglip: google/siglip2-so400m-patch16-256
+train_split: train2017
+batching: category
+B: 32
+K: 5
+reward: contrastive
+reward_kind: prob
+alpha: 0
+tau: 10
+len_penalty: 0.01
+len_target: 30
+topm: 16
+tail: 8
+prefilter: self
+lr: 5.0e-5
+lora_r: 16
+temperature: 1.0
+max_new_tokens: 48
+steps: 200
+micro_bs: 40
+score_bs: 128
+eval_every: 50
+eval_n: 256
+eval_block: 32
+save_every: 50
+seed: 0
+dtype: bf16
+algo: reinforce
+beta: 0.0033
+kl_mode: k3
+adv_std: false

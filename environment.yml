@@ -1,0 +1,10 @@
+name: sivlm
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - torch>=2.4
+      - torchvision>=0.19
+      - -e .[dev]
